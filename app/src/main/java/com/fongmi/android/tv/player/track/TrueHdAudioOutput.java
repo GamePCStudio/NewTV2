@@ -12,11 +12,22 @@ import androidx.media3.common.MimeTypes;
 import androidx.media3.exoplayer.audio.AudioSink;
 import androidx.media3.exoplayer.audio.ForwardingAudioSink;
 
+import java.io.BufferedReader;
+import java.io.FileReader;
+import java.io.IOException;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public final class TrueHdAudioOutput {
 
     private static final String TAG = "TrueHdAudioOutput";
+    private static final Pattern HDMI_PCM_CHANNELS =
+            Pattern.compile("(?m)^\\s*PCM,\\s*(\\d+)\\s*ch\\b");
+    private static final String[] HDMI_AUDIO_CAP_PATHS = {
+            "/sys/class/amhdmitx/amhdmitx0/aud_cap",
+            "/sys/class/amhdmitx/amhdmitx1/aud_cap"
+    };
 
     public enum Stage {
         PASSTHROUGH,
@@ -140,6 +151,8 @@ public final class TrueHdAudioOutput {
     }
 
     private static int getMaxPcmChannelCount(Context context) {
+        int hdmiPcmChannels = getAmlogicHdmiPcmChannelCount();
+        if (hdmiPcmChannels > 0) return hdmiPcmChannels;
         AudioManager manager = context.getSystemService(AudioManager.class);
         if (manager == null) return -1;
         int maxChannels = 0;
@@ -149,5 +162,40 @@ public final class TrueHdAudioOutput {
             }
         }
         return maxChannels;
+    }
+
+    private static int getAmlogicHdmiPcmChannelCount() {
+        for (String path : HDMI_AUDIO_CAP_PATHS) {
+            String hpd = readSysfs(path.replace("aud_cap", "hpd_state"));
+            if (hpd != null && !"1".equals(hpd.trim())) continue;
+            int channels = parseHdmiPcmChannelCount(readSysfs(path));
+            if (channels > 0) return channels;
+        }
+        return -1;
+    }
+
+    static int parseHdmiPcmChannelCount(@Nullable String capabilities) {
+        if (capabilities == null) return -1;
+        Matcher matcher = HDMI_PCM_CHANNELS.matcher(capabilities);
+        if (!matcher.find()) return -1;
+        try {
+            return Integer.parseInt(matcher.group(1));
+        } catch (NumberFormatException ignored) {
+            return -1;
+        }
+    }
+
+    private static String readSysfs(String path) {
+        try (BufferedReader reader = new BufferedReader(new FileReader(path))) {
+            StringBuilder text = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (text.length() > 0) text.append('\n');
+                text.append(line);
+            }
+            return text.toString();
+        } catch (IOException | SecurityException ignored) {
+            return null;
+        }
     }
 }
