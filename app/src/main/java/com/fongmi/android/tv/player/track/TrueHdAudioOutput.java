@@ -35,6 +35,24 @@ public final class TrueHdAudioOutput {
         this.stage = stage;
     }
 
+    public void useFfmpegPcm() {
+        if (stage != Stage.PASSTHROUGH) return;
+        stage = Stage.FFMPEG_PCM;
+        Log.i(TAG, "event=trueHdFfmpegPcmSelected");
+    }
+
+    public void onFfmpegPcmReady(Context context) {
+        if (stage != Stage.PASSTHROUGH && stage != Stage.FFMPEG_PCM) return;
+        int maxChannels = getMaxPcmChannelCount(context);
+        Stage next = maxChannels > 0 && maxChannels <= 2
+                ? Stage.FFMPEG_PCM_2_0
+                : Stage.FFMPEG_PCM;
+        if (stage == next) return;
+        stage = next;
+        Log.i(TAG, "event=trueHdFfmpegPcmReady stage=" + next
+                + " maxPcmChannels=" + maxChannels);
+    }
+
     public Stage getStage() {
         return stage;
     }
@@ -113,23 +131,23 @@ public final class TrueHdAudioOutput {
                     || format.channelCount <= 2) {
                 return;
             }
-            int maxChannels = getMaxPcmChannelCount();
+            int maxChannels = getMaxPcmChannelCount(context);
             if (maxChannels <= 0 || maxChannels > 2) return;
             policy.setStage(TrueHdAudioOutput.Stage.FFMPEG_PCM_2_0);
             Log.i(TAG, "event=trueHdStereoOutput maxPcmChannels=" + maxChannels
                     + " inputChannels=" + format.channelCount);
         }
+    }
 
-        private int getMaxPcmChannelCount() {
-            AudioManager manager = context.getSystemService(AudioManager.class);
-            if (manager == null) return -1;
-            int maxChannels = 0;
-            for (AudioDeviceInfo device : manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
-                for (int channelCount : device.getChannelCounts()) {
-                    maxChannels = Math.max(maxChannels, channelCount);
-                }
+    private static int getMaxPcmChannelCount(Context context) {
+        AudioManager manager = context.getSystemService(AudioManager.class);
+        if (manager == null) return -1;
+        int maxChannels = 0;
+        for (AudioDeviceInfo device : manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+            for (int channelCount : device.getChannelCounts()) {
+                maxChannels = Math.max(maxChannels, channelCount);
             }
-            return maxChannels;
         }
+        return maxChannels;
     }
 }

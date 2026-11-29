@@ -58,7 +58,11 @@ public final class DecodeCodecSelector implements MediaCodecSelector {
         if (!video && MimeTypes.AUDIO_TRUEHD.equals(mimeType) && trueHdOutput.rejectsTrueHd()) {
             return List.of();
         }
-        return filter(infos, video ? videoMode : audioMode, video);
+        List<MediaCodecInfo> result = filter(infos, video ? videoMode : audioMode, video);
+        if (!video && MimeTypes.AUDIO_TRUEHD.equals(mimeType) && result.isEmpty()) {
+            trueHdOutput.useFfmpegPcm();
+        }
+        return result;
     }
 
     private static List<MediaCodecInfo> filter(

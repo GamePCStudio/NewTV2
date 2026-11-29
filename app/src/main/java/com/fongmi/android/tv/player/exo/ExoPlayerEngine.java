@@ -99,6 +99,20 @@ public class ExoPlayerEngine implements PlayerEngine, AnalyticsListener {
     }
 
     @Override
+    public void onAudioDecoderInitialized(
+            @NonNull EventTime eventTime,
+            @NonNull String decoderName,
+            long initializedTimestampMs,
+            long initializationDurationMs) {
+        AudioTrackCandidate selected = findSelectedAudioTrack();
+        if (decoderName.contains("ffmpeg")
+                && selected != null
+                && TrueHdAudioOutput.isTrueHd(selected.format)) {
+            trueHdAudioOutput.onFfmpegPcmReady(App.get());
+        }
+    }
+
+    @Override
     public void onAudioTrackInitialized(
             @NonNull EventTime eventTime, @NonNull AudioSink.AudioTrackConfig audioTrackConfig) {
         effect.applyAudioEffect();

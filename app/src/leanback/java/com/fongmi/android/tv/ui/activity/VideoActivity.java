@@ -2172,13 +2172,15 @@ public class VideoActivity extends PlaybackActivity implements VodPlaybackHost, 
 
     private boolean onSeekBack() {
         mInput.cancelSeek();
-        controller().seekBack();
+        long increment = player().getPlayer().getSeekBackIncrement();
+        seekTo(-(increment == C.TIME_UNSET ? Constant.INTERVAL_SEEK : increment));
         return true;
     }
 
     private boolean onSeekForward() {
         mInput.cancelSeek();
-        controller().seekForward();
+        long increment = player().getPlayer().getSeekForwardIncrement();
+        seekTo(increment == C.TIME_UNSET ? Constant.INTERVAL_SEEK : increment);
         return true;
     }
 
