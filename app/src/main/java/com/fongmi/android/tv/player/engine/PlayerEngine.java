@@ -101,6 +101,10 @@ public interface PlayerEngine {
         return null;
     }
 
+    default void seekTo(long positionMs) {
+        getPlayer().seekTo(positionMs);
+    }
+
     default boolean seekToNext() {
         return false;
     }

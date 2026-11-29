@@ -191,6 +191,12 @@ public final class PlaybackLog {
         body.addProperty("id", device.getId());
         body.addProperty("type", device.getType());
         body.addProperty("typeName", audioDeviceType(device.getType()));
+        JsonArray channels = new JsonArray();
+        for (int channelCount : device.getChannelCounts()) channels.add(channelCount);
+        body.add("channelCounts", channels);
+        JsonArray encodings = new JsonArray();
+        for (int encoding : device.getEncodings()) encodings.add(encoding);
+        body.add("encodings", encodings);
         return body;
     }
 

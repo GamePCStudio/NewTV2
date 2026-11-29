@@ -589,12 +589,12 @@ public class PlayerManager implements ParseCallback {
 
     public void replay(long positionMs) {
         if (positionMs == C.TIME_UNSET) player.seekToDefaultPosition();
-        else player.seekTo(positionMs);
+        else engine.seekTo(positionMs);
         player.play();
     }
 
     public void seekTo(long time) {
-        player.seekTo(time);
+        engine.seekTo(time);
     }
 
     public long getTextOffsetMs() {

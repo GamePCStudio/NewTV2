@@ -9,6 +9,7 @@ import androidx.media3.common.C;
 import androidx.media3.common.Format;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.PlaybackException;
+import androidx.media3.common.PlaybackParameters;
 import androidx.media3.common.Player;
 import androidx.media3.common.TrackSelectionOverride;
 import androidx.media3.common.TrackSelectionParameters;
@@ -111,8 +112,14 @@ public class ExoPlayerEngine implements PlayerEngine, AnalyticsListener {
                             + trueHdAudioOutput.getStage()
                             + " encoding="
                             + audioTrackConfig.encoding
+                            + " sampleRate="
+                            + audioTrackConfig.sampleRate
                             + " channelConfig="
-                            + audioTrackConfig.channelConfig);
+                            + audioTrackConfig.channelConfig
+                            + " bufferSize="
+                            + audioTrackConfig.bufferSize
+                            + " offload="
+                            + audioTrackConfig.offload);
         } else if (selected != null
                 && TrueHdAudioOutput.isTrueHd(selected.format)
                 && trueHdAudioOutput.isFfmpegPcm()) {
@@ -125,6 +132,12 @@ public class ExoPlayerEngine implements PlayerEngine, AnalyticsListener {
                             + trueHdAudioOutput.getStage()
                             + " encoding="
                             + audioTrackConfig.encoding
+                            + " sampleRate="
+                            + audioTrackConfig.sampleRate
+                            + " channelConfig="
+                            + audioTrackConfig.channelConfig
+                            + " bufferSize="
+                            + audioTrackConfig.bufferSize
                             + " output="
                             + formatSpec(output, C.TRACK_TYPE_AUDIO));
         }
@@ -133,6 +146,18 @@ public class ExoPlayerEngine implements PlayerEngine, AnalyticsListener {
     @Override
     public void onAudioTrackReleased(@NonNull EventTime eventTime, @NonNull AudioSink.AudioTrackConfig audioTrackConfig) {
         effect.applyAudioEffect();
+        AudioTrackCandidate selected = findSelectedAudioTrack();
+        if (audioTrackConfig.encoding != C.ENCODING_DOLBY_TRUEHD
+                && (selected == null || !TrueHdAudioOutput.isTrueHd(selected.format))) {
+            return;
+        }
+        PlaybackParameters parameters = player.getPlaybackParameters();
+        Log.i("TV-Playback", "player=" + Integer.toHexString(System.identityHashCode(player))
+                + " event=trueHdAudioTrackReleased stage=" + trueHdAudioOutput.getStage()
+                + " positionMs=" + player.getCurrentPosition()
+                + " speed=" + parameters.speed + " pitch=" + parameters.pitch
+                + " encoding=" + audioTrackConfig.encoding
+                + " channelConfig=" + audioTrackConfig.channelConfig);
     }
 
     @Override
@@ -263,12 +288,24 @@ public class ExoPlayerEngine implements PlayerEngine, AnalyticsListener {
      * 直播不能按绝对位置 seek（可能落在窗口外），改为回到默认位置。
      */
     private void restartDecoder() {
+        restartDecoder(null);
+    }
+
+    private void restartDecoder(@Nullable Long targetPositionMs) {
         boolean playWhenReady = player.getPlayWhenReady();
         boolean live = player.isCurrentMediaItemLive();
-        long position = player.getCurrentPosition();
+        long position = targetPositionMs != null ? targetPositionMs : player.getCurrentPosition();
+        boolean seek = targetPositionMs != null || !live;
+        PlaybackParameters parameters = player.getPlaybackParameters();
+        Log.i("TV-Playback", "player=" + Integer.toHexString(System.identityHashCode(player))
+                + " event=decoderRestart stage=" + trueHdAudioOutput.getStage()
+                + " targetMs=" + (targetPositionMs == null ? "current" : targetPositionMs)
+                + " speed=" + parameters.speed + " pitch=" + parameters.pitch);
+        player.setPlayWhenReady(false);
         if (player.getPlaybackState() != Player.STATE_IDLE) player.stop();
+        player.setPlaybackParameters(parameters);
         player.prepare();
-        if (!live && position > 0) player.seekTo(position);
+        if (seek && position >= 0) player.seekTo(position);
         player.setPlayWhenReady(playWhenReady);
     }
 
@@ -315,6 +352,22 @@ public class ExoPlayerEngine implements PlayerEngine, AnalyticsListener {
         if (preloadItem != item) return;
         clearPreload();
         onError.run();
+    }
+
+    @Override
+    public void seekTo(long positionMs) {
+        AudioTrackCandidate selected = findSelectedAudioTrack();
+        boolean trueHd = selected != null
+                ? TrueHdAudioOutput.isTrueHd(selected.format)
+                : TrueHdAudioOutput.isTrueHd(player.getAudioFormat()) || trueHdAudioOutput.isFfmpegPcm();
+        if (!trueHd || player.isCurrentMediaItemLive()) {
+            player.seekTo(positionMs);
+            return;
+        }
+        Log.i("TV-Playback", "player=" + Integer.toHexString(System.identityHashCode(player))
+                + " event=trueHdSeekRestart fromMs=" + player.getCurrentPosition()
+                + " toMs=" + positionMs + " stage=" + trueHdAudioOutput.getStage());
+        restartDecoder(positionMs);
     }
 
     @Override

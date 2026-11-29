@@ -1,5 +1,10 @@
 package com.fongmi.android.tv.player.track;
 
+import android.content.Context;
+import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
+import android.util.Log;
+
 import androidx.annotation.Nullable;
 import androidx.media3.common.C;
 import androidx.media3.common.Format;
@@ -10,6 +15,8 @@ import androidx.media3.exoplayer.audio.ForwardingAudioSink;
 import java.util.Locale;
 
 public final class TrueHdAudioOutput {
+
+    private static final String TAG = "TrueHdAudioOutput";
 
     public enum Stage {
         PASSTHROUGH,
@@ -48,8 +55,8 @@ public final class TrueHdAudioOutput {
         return stage == Stage.FFMPEG_PCM_2_0;
     }
 
-    public AudioSink wrap(AudioSink sink) {
-        return new PolicyAudioSink(sink, this);
+    public AudioSink wrap(AudioSink sink, Context context) {
+        return new PolicyAudioSink(sink, this, context);
     }
 
     public static boolean isTrueHd(@Nullable Format format) {
@@ -62,10 +69,12 @@ public final class TrueHdAudioOutput {
     private static final class PolicyAudioSink extends ForwardingAudioSink {
 
         private final TrueHdAudioOutput policy;
+        private final Context context;
 
-        private PolicyAudioSink(AudioSink sink, TrueHdAudioOutput policy) {
+        private PolicyAudioSink(AudioSink sink, TrueHdAudioOutput policy, Context context) {
             super(sink);
             this.policy = policy;
+            this.context = context;
         }
 
         @Override
@@ -78,6 +87,7 @@ public final class TrueHdAudioOutput {
             if (policy.rejectsTrueHd() && isTrueHd(format)) {
                 return AudioSink.SINK_FORMAT_UNSUPPORTED;
             }
+            maybeUseStereoDownmix(format);
             if (policy.isStereoOnly()
                     && (format.pcmEncoding == C.ENCODING_PCM_16BIT
                     || format.pcmEncoding == C.ENCODING_PCM_FLOAT)
@@ -95,6 +105,31 @@ public final class TrueHdAudioOutput {
                 return super.getFormatSupport(stereo);
             }
             return super.getFormatSupport(format);
+        }
+
+        private void maybeUseStereoDownmix(Format format) {
+            if (policy.getStage() != TrueHdAudioOutput.Stage.FFMPEG_PCM
+                    || format.pcmEncoding != C.ENCODING_PCM_16BIT
+                    || format.channelCount <= 2) {
+                return;
+            }
+            int maxChannels = getMaxPcmChannelCount();
+            if (maxChannels <= 0 || maxChannels > 2) return;
+            policy.setStage(TrueHdAudioOutput.Stage.FFMPEG_PCM_2_0);
+            Log.i(TAG, "event=trueHdStereoOutput maxPcmChannels=" + maxChannels
+                    + " inputChannels=" + format.channelCount);
+        }
+
+        private int getMaxPcmChannelCount() {
+            AudioManager manager = context.getSystemService(AudioManager.class);
+            if (manager == null) return -1;
+            int maxChannels = 0;
+            for (AudioDeviceInfo device : manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+                for (int channelCount : device.getChannelCounts()) {
+                    maxChannels = Math.max(maxChannels, channelCount);
+                }
+            }
+            return maxChannels;
         }
     }
 }

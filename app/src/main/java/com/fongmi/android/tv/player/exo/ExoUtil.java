@@ -141,7 +141,7 @@ public final class ExoUtil {
                 : new AudioProcessor[] {
                         new TrueHdDownmixProcessor(trueHdOutput), audioProcessor};
         builder.setAudioProcessors(processors);
-        return trueHdOutput.wrap(builder.build());
+        return trueHdOutput.wrap(builder.build(), context);
     }
 
     private static final class ExoRenderersFactory extends DefaultRenderersFactory {
